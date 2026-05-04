@@ -1,0 +1,1343 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="description" content="Color Rush - 떨어지는 색깔 공을 맞춰라! 하이퍼 캐주얼 게임">
+  <meta name="theme-color" content="#1a1a2e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Color Rush - 하이퍼 캐주얼</title>
+  <link rel="manifest" href="/manifest.json">
+
+  <!-- Google AdSense 비동기 로드 (실제 배포 시 ca-pub-XXXXXXX로 교체) -->
+  <!-- <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-XXXXXXXXXXXXXXXX" crossorigin="anonymous"></script> -->
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 100%; height: 100%;
+      background: #1a1a2e;
+      overflow: hidden;
+      font-family: 'Segoe UI', sans-serif;
+      touch-action: none;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    #game-container {
+      width: 100%; height: 100%;
+      display: flex; align-items: center; justify-content: center;
+    }
+    /* 광고 오버레이 */
+    #ad-overlay {
+      display: none;
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.92);
+      z-index: 9999;
+      flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 16px;
+    }
+    #ad-overlay.visible { display: flex; }
+    #ad-box {
+      width: min(480px, 94vw);
+      background: #16213e;
+      border: 2px solid #e94560;
+      border-radius: 16px;
+      padding: 24px;
+      text-align: center;
+      color: #fff;
+      position: relative;
+    }
+    #ad-title { font-size: 1.1rem; color: #aaa; margin-bottom: 8px; }
+    #ad-content {
+      width: 100%; min-height: 200px;
+      background: #0f3460;
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      color: #888; font-size: 0.9rem;
+      margin: 12px 0;
+      position: relative; overflow: hidden;
+    }
+    #ad-timer {
+      position: absolute; top: 8px; right: 8px;
+      background: rgba(0,0,0,0.7);
+      color: #fff; font-size: 0.85rem;
+      padding: 4px 10px; border-radius: 20px;
+    }
+    #ad-close-btn {
+      display: none;
+      position: absolute; top: -14px; right: -14px;
+      width: 44px; height: 44px;
+      background: #e94560; border: none; border-radius: 50%;
+      color: #fff; font-size: 1.2rem; cursor: pointer;
+      align-items: center; justify-content: center;
+      font-weight: bold; line-height: 1;
+    }
+    #ad-close-btn.visible { display: flex; }
+    #ad-reward-info { font-size: 0.9rem; color: #f5a623; }
+    /* 쿠키 동의 배너 */
+    #cookie-banner {
+      display: none;
+      position: fixed; bottom: 0; left: 0; right: 0;
+      background: #16213e;
+      border-top: 2px solid #e94560;
+      padding: 16px 20px;
+      z-index: 8888;
+      flex-wrap: wrap; gap: 12px;
+      align-items: center; justify-content: space-between;
+      color: #ccc; font-size: 0.82rem;
+    }
+    #cookie-banner.visible { display: flex; }
+    #cookie-banner a { color: #e94560; }
+    #cookie-accept {
+      background: #e94560; color: #fff; border: none;
+      padding: 10px 20px; border-radius: 8px;
+      cursor: pointer; font-size: 0.85rem;
+      min-width: 44px; min-height: 44px;
+    }
+    /* 로딩 스피너 */
+    #loading-screen {
+      position: fixed; inset: 0;
+      background: #1a1a2e;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      z-index: 7777; gap: 20px;
+    }
+    #loading-screen.hidden { display: none; }
+    .spinner {
+      width: 50px; height: 50px;
+      border: 4px solid #333;
+      border-top-color: #e94560;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-text { color: #aaa; font-size: 0.9rem; }
+    /* 보상 애니메이션 */
+    #reward-popup {
+      display: none;
+      position: fixed; top: 50%; left: 50%;
+      transform: translate(-50%, -50%) scale(0);
+      background: linear-gradient(135deg, #f5a623, #e94560);
+      color: #fff; font-size: 1.4rem; font-weight: bold;
+      padding: 20px 40px; border-radius: 20px;
+      z-index: 9998; text-align: center;
+      box-shadow: 0 0 40px rgba(245,166,35,0.6);
+      transition: transform 0.3s cubic-bezier(0.34,1.56,0.64,1);
+    }
+    #reward-popup.visible {
+      display: block;
+      transform: translate(-50%, -50%) scale(1);
+    }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+
+<!-- 로딩 화면 -->
+<div id="loading-screen">
+  <div class="spinner"></div>
+  <div class="loading-text">게임 로딩 중...</div>
+</div>
+
+<!-- 게임 캔버스 컨테이너 -->
+<div id="game-container"></div>
+
+<!-- 광고 오버레이 (리워드 & 전면) -->
+<div id="ad-overlay">
+  <div id="ad-box">
+    <button id="ad-close-btn" aria-label="광고 닫기">✕</button>
+    <div id="ad-title">광고 로딩 중...</div>
+    <div id="ad-content">
+      <div id="ad-timer"></div>
+      <!-- 실제 광고 슬롯: AdSense/AdMob ins 태그가 여기 삽입됨 -->
+      <div id="ad-slot-container" style="width:100%;min-height:200px;display:flex;align-items:center;justify-content:center;">
+        <span style="color:#555;">[ 광고 영역 ]</span>
+      </div>
+    </div>
+    <div id="ad-reward-info"></div>
+  </div>
+</div>
+
+<!-- 보상 팝업 -->
+<div id="reward-popup" id="reward-popup">🎉 보상 획득!</div>
+
+<!-- 쿠키 동의 배너 (GDPR) -->
+<div id="cookie-banner">
+  <span>이 사이트는 광고 서비스를 위해 쿠키를 사용합니다. 자세한 내용은 <a href="#privacy">개인정보처리방침</a>을 참조하세요.</span>
+  <button id="cookie-accept">동의</button>
+</div>
+
+<!-- Phaser 3 CDN -->
+<script src="https://cdn.jsdelivr.net/npm/phaser@3.70.0/dist/phaser.min.js"></script>
+
+<script>
+'use strict';
+
+/* ============================================================
+   광고 설정값 (A/B 테스트 가능하도록 분리)
+   ============================================================ */
+const AD_CONFIG = {
+  INTERSTITIAL_COOLDOWN_MS: 120000,   // 전면 광고 쿨다운 (120초)
+  INTERSTITIAL_CLOSE_DELAY_MS: 5000,  // X 버튼 노출까지 대기 시간
+  INTERSTITIAL_TRIGGER_EVERY_N_LEVELS: 3, // N 레벨마다 전면 광고
+  REWARDED_AD_DURATION_MS: 5000,      // 리워드 광고 시청 시뮬레이션 시간 (실제: 30초)
+  AD_SLOT_ID_INTERSTITIAL: 'ca-app-pub-XXXX/YYYY',  // 실제 AdMob ID로 교체
+  AD_SLOT_ID_REWARDED: 'ca-app-pub-XXXX/ZZZZ',
+  ENABLE_ADS: true,                   // 광고 활성화 토글
+  AB_TEST_VARIANT: 'A',               // 'A' = 레벨완료 후, 'B' = 게임오버 후
+};
+
+/* ============================================================
+   광고 관리자 클래스
+   ============================================================ */
+class AdManager {
+  constructor() {
+    this._lastInterstitialTime = 0;   // 마지막 전면 광고 시각
+    this._adBlockerDetected = false;
+    this._overlay = document.getElementById('ad-overlay');
+    this._adBox = document.getElementById('ad-box');
+    this._adTitle = document.getElementById('ad-title');
+    this._adContent = document.getElementById('ad-content');
+    this._adTimer = document.getElementById('ad-timer');
+    this._adCloseBtn = document.getElementById('ad-close-btn');
+    this._adRewardInfo = document.getElementById('ad-reward-info');
+    this._currentResolve = null;
+    this._timerInterval = null;
+
+    this._adCloseBtn.addEventListener('click', () => this._closeAd());
+    this._detectAdBlocker();
+  }
+
+  /* 광고 차단기 감지 */
+  _detectAdBlocker() {
+    const testEl = document.createElement('div');
+    testEl.className = 'adsbygoogle';
+    testEl.style.cssText = 'height:1px;width:1px;position:absolute;left:-9999px;top:-9999px;';
+    document.body.appendChild(testEl);
+    setTimeout(() => {
+      if (!testEl.offsetHeight) {
+        this._adBlockerDetected = true;
+        console.log('[AdManager] 광고 차단기 감지됨 - fallback 모드 활성화');
+      }
+      document.body.removeChild(testEl);
+    }, 100);
+  }
+
+  /* 전면 광고 표시 가능 여부 확인 */
+  canShowInterstitial() {
+    if (!AD_CONFIG.ENABLE_ADS) return false;
+    const now = Date.now();
+    return (now - this._lastInterstitialTime) >= AD_CONFIG.INTERSTITIAL_COOLDOWN_MS;
+  }
+
+  /* 전면 광고 표시 */
+  showInterstitial() {
+    return new Promise((resolve) => {
+      if (!this.canShowInterstitial()) {
+        console.log('[광고] 전면 광고 쿨다운 중');
+        resolve(false);
+        return;
+      }
+      this._lastInterstitialTime = Date.now();
+      this._currentResolve = resolve;
+      this._showAdOverlay('전면 광고', null, true);
+      this._logEvent('interstitial_impression');
+
+      // 5초 후 X 버튼 표시
+      let countdown = Math.ceil(AD_CONFIG.INTERSTITIAL_CLOSE_DELAY_MS / 1000);
+      this._adTimer.textContent = `${countdown}초`;
+      this._timerInterval = setInterval(() => {
+        countdown--;
+        this._adTimer.textContent = `${countdown}초`;
+        if (countdown <= 0) {
+          clearInterval(this._timerInterval);
+          this._adCloseBtn.classList.add('visible');
+          this._adTimer.textContent = '';
+        }
+      }, 1000);
+    });
+  }
+
+  /* 리워드 광고 표시 */
+  showRewarded(rewardText = '추가 목숨 1개') {
+    return new Promise((resolve) => {
+      if (!AD_CONFIG.ENABLE_ADS) {
+        resolve(false);
+        return;
+      }
+      this._currentResolve = resolve;
+      this._adRewardInfo.textContent = `✓ 시청 완료 시 보상: ${rewardText}`;
+      this._showAdOverlay('보상형 광고 시청', rewardText, false);
+      this._logEvent('rewarded_impression');
+
+      // 리워드 광고 타이머
+      let remaining = Math.ceil(AD_CONFIG.REWARDED_AD_DURATION_MS / 1000);
+      this._adTimer.textContent = `${remaining}초`;
+      this._timerInterval = setInterval(() => {
+        remaining--;
+        this._adTimer.textContent = `${remaining}초`;
+        if (remaining <= 0) {
+          clearInterval(this._timerInterval);
+          this._adTimer.textContent = '';
+          this._adCloseBtn.classList.add('visible');
+          this._adTitle.textContent = '✅ 광고 시청 완료! 보상을 받으세요';
+          this._logEvent('rewarded_complete');
+          // 자동 완료 처리
+          setTimeout(() => this._completeRewardedAd(), 800);
+        }
+      }, 1000);
+    });
+  }
+
+  _completeRewardedAd() {
+    this._hideAdOverlay();
+    const resolve = this._currentResolve;
+    this._currentResolve = null;
+    if (resolve) resolve(true);  // true = 보상 지급
+    this._logEvent('rewarded_granted');
+  }
+
+  _showAdOverlay(title, reward, isInterstitial) {
+    this._adTitle.textContent = `${title} - 광고 로딩 중...`;
+    this._adCloseBtn.classList.remove('visible');
+    this._adRewardInfo.textContent = reward ? `✓ 보상: ${reward}` : '';
+    this._overlay.classList.add('visible');
+
+    // 실제 광고 로드 시뮬레이션 (AdSense/AdMob 연동 시 SDK 호출로 교체)
+    setTimeout(() => {
+      this._adTitle.textContent = isInterstitial ? '광고' : `보상형 광고 (시청하면 보상!)`;
+      this._loadAdContent(isInterstitial);
+    }, 800);
+  }
+
+  _loadAdContent(isInterstitial) {
+    const slot = document.getElementById('ad-slot-container');
+    if (this._adBlockerDetected) {
+      slot.innerHTML = '<span style="color:#888;">광고를 차단하면 개발자 수익이 줄어듭니다 🙏<br>화이트리스트에 추가해 주세요!</span>';
+      return;
+    }
+    // 실제 배포 시: adsbygoogle push 호출
+    // (ins class="adsbygoogle" ...) 를 동적으로 삽입하거나 SDK 호출
+    slot.innerHTML = `
+      <div style="width:300px;height:200px;background:linear-gradient(135deg,#0f3460,#16213e);
+        border-radius:8px;display:flex;align-items:center;justify-content:center;color:#666;font-size:0.8rem;border:1px dashed #333;">
+        광고 슬롯 (${isInterstitial ? '전면' : '보상형'})
+      </div>`;
+  }
+
+  _hideAdOverlay() {
+    clearInterval(this._timerInterval);
+    this._adCloseBtn.classList.remove('visible');
+    this._overlay.classList.remove('visible');
+  }
+
+  _closeAd() {
+    this._hideAdOverlay();
+    this._logEvent('ad_closed');
+    const resolve = this._currentResolve;
+    this._currentResolve = null;
+    if (resolve) resolve(false);  // false = 보상 없음
+  }
+
+  /* 광고 이벤트 로깅 (GA4 또는 콘솔) */
+  _logEvent(eventName, params = {}) {
+    const data = { event: eventName, timestamp: Date.now(), ...params };
+    console.log('[광고 이벤트]', data);
+    // 실제 배포 시: gtag('event', eventName, params);
+    if (window.gtag) {
+      window.gtag('event', eventName, { game: 'color_rush', ...params });
+    }
+  }
+}
+
+/* ============================================================
+   저장 관리자 클래스
+   ============================================================ */
+class SaveManager {
+  constructor() {
+    this._key = 'colorRush_save_v1';
+    this._data = this._load();
+  }
+
+  _load() {
+    try {
+      const raw = localStorage.getItem(this._key);
+      if (!raw) return this._defaultData();
+      return { ...this._defaultData(), ...JSON.parse(raw) };
+    } catch (e) {
+      console.warn('[저장] 불러오기 실패, 초기화:', e);
+      return this._defaultData();
+    }
+  }
+
+  _defaultData() {
+    return {
+      highScore: 0,
+      totalCoins: 0,
+      currentLevel: 1,
+      levelStars: {},       // { levelId: 1~3 }
+      dailyReward: { lastDate: null, streak: 0 },
+      consentGiven: false,
+      settings: { sfx: true, music: true },
+      levelCount: 0,        // 전면 광고 트리거용 레벨 카운트
+    };
+  }
+
+  save() {
+    try {
+      localStorage.setItem(this._key, JSON.stringify(this._data));
+    } catch (e) {
+      console.warn('[저장] 저장 실패:', e);
+    }
+  }
+
+  get(key) { return this._data[key]; }
+  set(key, value) { this._data[key] = value; this.save(); }
+
+  updateHighScore(score) {
+    if (score > this._data.highScore) {
+      this._data.highScore = score;
+      this.save();
+      return true;
+    }
+    return false;
+  }
+
+  addCoins(amount) {
+    this._data.totalCoins = (this._data.totalCoins || 0) + amount;
+    this.save();
+  }
+
+  setLevelStars(levelId, stars) {
+    const prev = this._data.levelStars[levelId] || 0;
+    if (stars > prev) {
+      this._data.levelStars[levelId] = stars;
+      this.save();
+    }
+  }
+
+  /* 데일리 보상 확인 */
+  checkDailyReward() {
+    const today = new Date().toDateString();
+    const dr = this._data.dailyReward;
+    if (dr.lastDate === today) return null;  // 이미 받음
+
+    const yesterday = new Date(Date.now() - 86400000).toDateString();
+    const streak = dr.lastDate === yesterday ? (dr.streak || 0) + 1 : 1;
+    const reward = Math.min(streak * 10, 100);  // 최대 100코인
+
+    this._data.dailyReward = { lastDate: today, streak };
+    this.save();
+    return { streak, reward };
+  }
+}
+
+/* ============================================================
+   보상 팝업 유틸리티
+   ============================================================ */
+function showRewardPopup(text) {
+  const popup = document.getElementById('reward-popup');
+  popup.textContent = text;
+  popup.classList.add('visible');
+  setTimeout(() => popup.classList.remove('visible'), 2000);
+}
+
+/* ============================================================
+   전역 인스턴스
+   ============================================================ */
+const adManager = new AdManager();
+const saveManager = new SaveManager();
+
+/* ============================================================
+   씬 1: 부트 씬 (초기화)
+   ============================================================ */
+class BootScene extends Phaser.Scene {
+  constructor() { super({ key: 'BootScene' }); }
+
+  preload() {
+    // 프로그레스 바
+    const w = this.scale.width, h = this.scale.height;
+    const bar = this.add.graphics();
+    const bg = this.add.graphics();
+    bg.fillStyle(0x333333).fillRoundedRect(w/2-150, h/2-10, 300, 20, 10);
+    bar.fillStyle(0xe94560);
+    this.load.on('progress', (v) => {
+      bar.clear().fillStyle(0xe94560).fillRoundedRect(w/2-150, h/2-10, 300*v, 20, 10);
+    });
+    this.load.on('complete', () => {
+      bar.destroy(); bg.destroy();
+    });
+    // 에셋 없음 (프로그래매틱 그래픽 사용) - 즉시 완료
+  }
+
+  create() {
+    document.getElementById('loading-screen').classList.add('hidden');
+    this.scene.start('MainMenuScene');
+  }
+}
+
+/* ============================================================
+   씬 2: 메인 메뉴 씬
+   ============================================================ */
+class MainMenuScene extends Phaser.Scene {
+  constructor() { super({ key: 'MainMenuScene' }); }
+
+  create() {
+    const { width: W, height: H } = this.scale;
+
+    // 배경
+    this._drawBackground(W, H);
+
+    // 제목
+    this.add.text(W/2, H*0.18, 'Color', {
+      fontSize: `${W*0.14}px`, fontFamily: 'Arial Black, sans-serif',
+      fill: '#e94560', stroke: '#fff', strokeThickness: 3
+    }).setOrigin(0.5);
+    this.add.text(W/2, H*0.30, 'Rush', {
+      fontSize: `${W*0.14}px`, fontFamily: 'Arial Black, sans-serif',
+      fill: '#f5a623', stroke: '#fff', strokeThickness: 3
+    }).setOrigin(0.5);
+
+    // 최고 점수
+    const hs = saveManager.get('highScore');
+    this.add.text(W/2, H*0.42, `최고 기록: ${hs}점`, {
+      fontSize: `${W*0.045}px`, fill: '#aaaaaa'
+    }).setOrigin(0.5);
+
+    // 플레이 버튼
+    this._makeButton(W/2, H*0.55, '▶  게임 시작', 0xe94560, () => {
+      this.scene.start('GameScene', { level: saveManager.get('currentLevel') || 1 });
+    });
+
+    // 상점 버튼
+    this._makeButton(W/2, H*0.67, '🛒  상점', 0x0f3460, () => {
+      this.scene.start('ShopScene');
+    });
+
+    // 코인 표시
+    this.add.text(W*0.05, H*0.04, `🪙 ${saveManager.get('totalCoins')}`, {
+      fontSize: `${W*0.04}px`, fill: '#f5a623'
+    });
+
+    // 데일리 보상 체크
+    const daily = saveManager.checkDailyReward();
+    if (daily) {
+      this._showDailyReward(W, H, daily);
+    }
+
+    // 쿠키 동의 배너
+    if (!saveManager.get('consentGiven')) {
+      document.getElementById('cookie-banner').classList.add('visible');
+      document.getElementById('cookie-accept').onclick = () => {
+        saveManager.set('consentGiven', true);
+        document.getElementById('cookie-banner').classList.remove('visible');
+      };
+    }
+
+    // 배경 파티클 애니메이션
+    this._spawnMenuParticles(W, H);
+  }
+
+  _drawBackground(W, H) {
+    const g = this.add.graphics();
+    g.fillGradientStyle(0x1a1a2e, 0x1a1a2e, 0x16213e, 0x0f3460, 1);
+    g.fillRect(0, 0, W, H);
+  }
+
+  _makeButton(x, y, label, color, callback) {
+    const btn = this.add.graphics();
+    const bW = this.scale.width * 0.65, bH = 54;
+    btn.fillStyle(color, 1).fillRoundedRect(x - bW/2, y - bH/2, bW, bH, 14);
+    const txt = this.add.text(x, y, label, {
+      fontSize: `${this.scale.width * 0.048}px`, fill: '#ffffff', fontFamily: 'Arial, sans-serif'
+    }).setOrigin(0.5);
+
+    const zone = this.add.zone(x, y, bW, bH).setInteractive({ useHandCursor: true });
+    zone.on('pointerdown', () => { btn.setAlpha(0.7); txt.setAlpha(0.7); });
+    zone.on('pointerup', () => { btn.setAlpha(1); txt.setAlpha(1); callback(); });
+    zone.on('pointerout', () => { btn.setAlpha(1); txt.setAlpha(1); });
+    return zone;
+  }
+
+  _showDailyReward(W, H, daily) {
+    const panel = this.add.graphics();
+    panel.fillStyle(0x000000, 0.85).fillRoundedRect(W/2-160, H/2-90, 320, 180, 16);
+    panel.lineStyle(2, 0xf5a623).strokeRoundedRect(W/2-160, H/2-90, 320, 180, 16);
+    this.add.text(W/2, H/2-65, '🎁 데일리 보상', { fontSize: '1.2em', fill: '#f5a623' }).setOrigin(0.5);
+    this.add.text(W/2, H/2-30, `연속 ${daily.streak}일 출석!`, { fontSize: '1.4em', fill: '#fff' }).setOrigin(0.5);
+    this.add.text(W/2, H/2+5, `+${daily.reward} 코인`, { fontSize: '1.8em', fill: '#f5a623', fontStyle: 'bold' }).setOrigin(0.5);
+
+    const closeBtn = this.add.text(W/2, H/2+55, '[ 받기 ]', { fontSize: '1.1em', fill: '#e94560' })
+      .setOrigin(0.5).setInteractive({ useHandCursor: true });
+    closeBtn.on('pointerdown', () => {
+      saveManager.addCoins(daily.reward);
+      showRewardPopup(`🪙 +${daily.reward} 코인!`);
+      panel.destroy(); closeBtn.destroy();
+      // 패널 내 텍스트들도 함께 제거
+      this.scene.restart();
+    });
+  }
+
+  _spawnMenuParticles(W, H) {
+    const colors = [0xe94560, 0xf5a623, 0x50c878, 0x4fc3f7, 0xce93d8];
+    for (let i = 0; i < 12; i++) {
+      const x = Phaser.Math.Between(0, W);
+      const y = Phaser.Math.Between(0, H);
+      const r = Phaser.Math.Between(8, 20);
+      const c = Phaser.Utils.Array.GetRandom(colors);
+      const g = this.add.graphics().fillStyle(c, 0.15).fillCircle(x, y, r);
+      this.tweens.add({
+        targets: g, y: y - Phaser.Math.Between(40, 120),
+        alpha: 0, duration: Phaser.Math.Between(2000, 4000),
+        ease: 'Sine.easeIn', repeat: -1, delay: Phaser.Math.Between(0, 2000),
+        onRepeat: () => { g.x = Phaser.Math.Between(0, W); g.y = H + 20; g.setAlpha(0.15); }
+      });
+    }
+  }
+}
+
+/* ============================================================
+   씬 3: 메인 게임 씬
+   ============================================================ */
+class GameScene extends Phaser.Scene {
+  constructor() { super({ key: 'GameScene' }); }
+
+  init(data) {
+    this._level = data.level || 1;
+    this._score = 0;
+    this._lives = 3;
+    this._coins = 0;
+    this._gameOver = false;
+    this._paused = false;
+    this._targetColorIndex = 0;
+    this._ballPool = [];        // 오브젝트 풀
+    this._activeBalls = [];
+    this._spawnTimer = null;
+    this._comboCount = 0;
+    this._lastTapTime = 0;
+  }
+
+  /* 게임 색상 팔레트 */
+  get _colors() {
+    return [
+      { name: '빨강', hex: 0xe94560, css: '#e94560' },
+      { name: '주황', hex: 0xf5a623, css: '#f5a623' },
+      { name: '초록', hex: 0x50c878, css: '#50c878' },
+      { name: '파랑', hex: 0x4fc3f7, css: '#4fc3f7' },
+      { name: '보라', hex: 0xce93d8, css: '#ce93d8' },
+    ];
+  }
+
+  /* 레벨에 따른 색상 수 결정 */
+  get _activeColorCount() {
+    return Math.min(2 + Math.floor(this._level / 3), 5);
+  }
+
+  create() {
+    const { width: W, height: H } = this.scale;
+    this._W = W; this._H = H;
+
+    this._drawBackground(W, H);
+
+    // UI 레이어
+    this._createUI(W, H);
+
+    // 첫 타겟 색상 설정
+    this._pickNewTarget();
+
+    // 공 생성 타이머
+    this._startSpawnTimer();
+
+    // 물리 업데이트
+    this._lastTime = 0;
+
+    // 일시정지 버튼
+    this._pauseBtn = this.add.text(W - 20, 20, '⏸', {
+      fontSize: `${W*0.06}px`, fill: '#ffffff'
+    }).setOrigin(1, 0).setInteractive({ useHandCursor: true });
+    this._pauseBtn.on('pointerdown', () => this._togglePause());
+
+    console.log(`[게임] 레벨 ${this._level} 시작`);
+  }
+
+  _drawBackground(W, H) {
+    const g = this.add.graphics();
+    g.fillGradientStyle(0x1a1a2e, 0x1a1a2e, 0x0f3460, 0x0f3460, 1);
+    g.fillRect(0, 0, W, H);
+
+    // 바닥 위험 구역
+    g.fillStyle(0xe94560, 0.1).fillRect(0, H - 80, W, 80);
+    g.lineStyle(2, 0xe94560, 0.5).lineBetween(0, H - 80, W, H - 80);
+  }
+
+  _createUI(W, H) {
+    // 점수
+    this._scoreTxt = this.add.text(W/2, 20, '0', {
+      fontSize: `${W*0.08}px`, fill: '#ffffff',
+      fontFamily: 'Arial Black, sans-serif', stroke: '#000', strokeThickness: 2
+    }).setOrigin(0.5, 0);
+
+    // 레벨
+    this.add.text(20, 20, `Lv.${this._level}`, {
+      fontSize: `${W*0.04}px`, fill: '#aaaaaa'
+    });
+
+    // 목숨 (하트)
+    this._heartsGroup = [];
+    for (let i = 0; i < 3; i++) {
+      const t = this.add.text(20 + i*30, 55, '❤️', {
+        fontSize: `${W*0.04}px`
+      });
+      this._heartsGroup.push(t);
+    }
+
+    // 타겟 색상 표시 (하단)
+    const panelH = 76;
+    const panelY = H - panelH;
+    const panelBg = this.add.graphics();
+    panelBg.fillStyle(0x000000, 0.6).fillRect(0, panelY, W, panelH);
+
+    this.add.text(W/2, panelY + 8, '이 색깔을 탭하세요!', {
+      fontSize: `${W*0.032}px`, fill: '#aaaaaa'
+    }).setOrigin(0.5, 0);
+
+    this._targetCircle = this.add.graphics();
+    this._targetLabel = this.add.text(W/2, panelY + 38, '', {
+      fontSize: `${W*0.046}px`, fill: '#ffffff', fontStyle: 'bold'
+    }).setOrigin(0.5, 0);
+
+    // 콤보 텍스트
+    this._comboTxt = this.add.text(W/2, H/2, '', {
+      fontSize: `${W*0.09}px`, fill: '#f5a623',
+      fontStyle: 'bold', stroke: '#000', strokeThickness: 3
+    }).setOrigin(0.5).setAlpha(0);
+
+    // 코인 표시
+    this._coinTxt = this.add.text(W - 20, 55, `🪙 0`, {
+      fontSize: `${W*0.038}px`, fill: '#f5a623'
+    }).setOrigin(1, 0);
+  }
+
+  _pickNewTarget() {
+    const count = this._activeColorCount;
+    this._targetColorIndex = Phaser.Math.Between(0, count - 1);
+    this._updateTargetUI();
+  }
+
+  _updateTargetUI() {
+    const { width: W, height: H } = this.scale;
+    const color = this._colors[this._targetColorIndex];
+    const panelY = H - 76;
+
+    this._targetCircle.clear();
+    this._targetCircle.fillStyle(color.hex, 1).fillCircle(W/2 - 60, panelY + 38, 18);
+    this._targetCircle.lineStyle(3, 0xffffff, 0.8).strokeCircle(W/2 - 60, panelY + 38, 18);
+    this._targetLabel.setText(color.name).setX(W/2 - 30);
+  }
+
+  /* 공 오브젝트 풀에서 가져오기 */
+  _getBall() {
+    let ball = this._ballPool.pop();
+    if (!ball) {
+      ball = { gfx: this.add.graphics(), active: false };
+    }
+    return ball;
+  }
+
+  /* 공을 풀에 반환 */
+  _returnBall(ball) {
+    ball.gfx.setVisible(false);
+    ball.active = false;
+    this._ballPool.push(ball);
+  }
+
+  /* 공 생성 */
+  _spawnBall() {
+    if (this._paused || this._gameOver) return;
+    const W = this._W;
+    const count = this._activeColorCount;
+    const colorIndex = Phaser.Math.Between(0, count - 1);
+    const color = this._colors[colorIndex];
+    const radius = Phaser.Math.Between(22, 32);
+    const x = Phaser.Math.Between(radius + 10, W - radius - 10);
+
+    const ball = this._getBall();
+    ball.colorIndex = colorIndex;
+    ball.radius = radius;
+    ball.x = x;
+    ball.y = -radius;
+    ball.active = true;
+    ball.speed = 120 + this._level * 18 + Phaser.Math.Between(-20, 20);
+    ball.gfx.setVisible(true);
+
+    // 그래픽 그리기
+    ball.gfx.clear();
+    ball.gfx.fillStyle(color.hex, 1).fillCircle(x, -radius, radius);
+    ball.gfx.lineStyle(3, 0xffffff, 0.6).strokeCircle(x, -radius, radius);
+
+    // 터치/클릭 인터랙션
+    if (ball.zone) { ball.zone.destroy(); }
+    ball.zone = this.add.zone(x, -radius, radius*2, radius*2).setInteractive();
+    ball.zone.on('pointerdown', () => this._onBallTapped(ball));
+
+    this._activeBalls.push(ball);
+  }
+
+  _onBallTapped(ball) {
+    if (!ball.active || this._gameOver || this._paused) return;
+    ball.active = false;
+
+    if (ball.colorIndex === this._targetColorIndex) {
+      // 정답!
+      this._score += 10 + this._comboCount * 5;
+      this._coins += 1;
+      this._comboCount++;
+      this._scoreTxt.setText(this._score);
+      this._coinTxt.setText(`🪙 ${this._coins}`);
+
+      // 파티클 효과
+      this._spawnHitParticles(ball.x, ball.y, this._colors[ball.colorIndex].hex);
+
+      // 콤보
+      if (this._comboCount >= 3) {
+        this._showCombo();
+        if (this._comboCount % 5 === 0) this._coins += 3; // 보너스 코인
+      }
+
+      // 타겟 변경 (30% 확률)
+      if (Math.random() < 0.3) this._pickNewTarget();
+    } else {
+      // 오답
+      this._comboCount = 0;
+      this._loseLife();
+      this.cameras.main.shake(200, 0.012);
+    }
+
+    this._removeBall(ball);
+  }
+
+  _removeBall(ball) {
+    const idx = this._activeBalls.indexOf(ball);
+    if (idx !== -1) this._activeBalls.splice(idx, 1);
+    if (ball.zone) { ball.zone.destroy(); ball.zone = null; }
+    this._returnBall(ball);
+  }
+
+  _loseLife() {
+    this._lives--;
+    this._updateHeartsUI();
+    if (this._lives <= 0) {
+      this._triggerGameOver();
+    }
+  }
+
+  _updateHeartsUI() {
+    this._heartsGroup.forEach((h, i) => {
+      h.setText(i < this._lives ? '❤️' : '🖤');
+    });
+  }
+
+  _showCombo() {
+    this._comboTxt.setText(`${this._comboCount}x 콤보!`).setAlpha(1).setScale(0.5);
+    this.tweens.add({
+      targets: this._comboTxt,
+      scale: 1.2, alpha: 0,
+      duration: 800, ease: 'Back.easeOut'
+    });
+  }
+
+  _spawnHitParticles(x, y, color) {
+    for (let i = 0; i < 8; i++) {
+      const p = this.add.graphics().fillStyle(color, 0.9)
+        .fillCircle(x, y, Phaser.Math.Between(3, 7));
+      const angle = (i / 8) * Math.PI * 2;
+      const dist = Phaser.Math.Between(30, 60);
+      this.tweens.add({
+        targets: p,
+        x: x + Math.cos(angle) * dist,
+        y: y + Math.sin(angle) * dist,
+        alpha: 0, scale: 0,
+        duration: Phaser.Math.Between(300, 600),
+        onComplete: () => p.destroy()
+      });
+    }
+  }
+
+  update(time, delta) {
+    if (this._paused || this._gameOver) return;
+    const dt = delta / 1000;
+    const H = this._H;
+
+    for (let i = this._activeBalls.length - 1; i >= 0; i--) {
+      const ball = this._activeBalls[i];
+      if (!ball.active) continue;
+
+      ball.y += ball.speed * dt;
+
+      // 공 그래픽 업데이트
+      ball.gfx.clear();
+      const color = this._colors[ball.colorIndex];
+      ball.gfx.fillStyle(color.hex, 1).fillCircle(ball.x, ball.y, ball.radius);
+      ball.gfx.lineStyle(2, 0xffffff, 0.5).strokeCircle(ball.x, ball.y, ball.radius);
+      if (ball.zone) ball.zone.setPosition(ball.x, ball.y);
+
+      // 바닥 도달
+      if (ball.y > H - 80 + ball.radius) {
+        if (ball.colorIndex === this._targetColorIndex) {
+          // 맞춰야 할 색이 통과 = 목숨 감소
+          this._comboCount = 0;
+          this._loseLife();
+          this._spawnMissEffect(ball.x, ball.y);
+        }
+        this._removeBall(ball);
+      }
+    }
+  }
+
+  _spawnMissEffect(x, y) {
+    const t = this.add.text(x, y, '✕', {
+      fontSize: '2em', fill: '#e94560'
+    }).setOrigin(0.5);
+    this.tweens.add({
+      targets: t, y: y - 50, alpha: 0, duration: 600,
+      onComplete: () => t.destroy()
+    });
+  }
+
+  _startSpawnTimer() {
+    const interval = Math.max(400, 1200 - this._level * 60);
+    this._spawnTimer = this.time.addEvent({
+      delay: interval, callback: this._spawnBall,
+      callbackScope: this, loop: true
+    });
+  }
+
+  _togglePause() {
+    this._paused = !this._paused;
+    if (this._paused) {
+      this._spawnTimer.paused = true;
+      this._pauseBtn.setText('▶');
+      this._showPauseMenu();
+    } else {
+      this._spawnTimer.paused = false;
+      this._pauseBtn.setText('⏸');
+      if (this._pausePanel) { this._pausePanel.destroy(); this._pausePanel = null; }
+    }
+  }
+
+  _showPauseMenu() {
+    const { width: W, height: H } = this.scale;
+    this._pausePanel = this.add.container(0, 0);
+
+    const bg = this.add.graphics().fillStyle(0x000000, 0.7).fillRect(0, 0, W, H);
+    const title = this.add.text(W/2, H*0.35, '⏸ 일시정지', {
+      fontSize: `${W*0.07}px`, fill: '#fff'
+    }).setOrigin(0.5);
+    const resumeBtn = this.add.text(W/2, H*0.48, '[ 계속하기 ]', {
+      fontSize: `${W*0.055}px`, fill: '#50c878'
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    const menuBtn = this.add.text(W/2, H*0.58, '[ 메뉴로 ]', {
+      fontSize: `${W*0.055}px`, fill: '#e94560'
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+
+    resumeBtn.on('pointerdown', () => this._togglePause());
+    menuBtn.on('pointerdown', () => {
+      this._cleanup();
+      this.scene.start('MainMenuScene');
+    });
+
+    this._pausePanel.add([bg, title, resumeBtn, menuBtn]);
+  }
+
+  async _triggerGameOver() {
+    this._gameOver = true;
+    if (this._spawnTimer) this._spawnTimer.destroy();
+
+    // 모든 활성 공 정리
+    [...this._activeBalls].forEach(b => this._removeBall(b));
+
+    const isNewRecord = saveManager.updateHighScore(this._score);
+    saveManager.addCoins(this._coins);
+
+    const levelCount = (saveManager.get('levelCount') || 0) + 1;
+    saveManager.set('levelCount', levelCount);
+
+    // 전면 광고 트리거 (N 레벨마다, 쿨다운 준수)
+    const shouldShowInterstitial =
+      AD_CONFIG.AB_TEST_VARIANT === 'B' &&
+      levelCount % AD_CONFIG.INTERSTITIAL_TRIGGER_EVERY_N_LEVELS === 0 &&
+      adManager.canShowInterstitial();
+
+    if (shouldShowInterstitial) {
+      this.scene.pause();
+      await adManager.showInterstitial();
+      this.scene.resume();
+    }
+
+    this.scene.start('GameOverScene', {
+      score: this._score,
+      coins: this._coins,
+      level: this._level,
+      isNewRecord
+    });
+  }
+
+  _cleanup() {
+    [...this._activeBalls].forEach(b => {
+      if (b.zone) b.zone.destroy();
+    });
+    if (this._spawnTimer) this._spawnTimer.destroy();
+  }
+
+  shutdown() { this._cleanup(); }
+}
+
+/* ============================================================
+   씬 4: 게임 오버 씬
+   ============================================================ */
+class GameOverScene extends Phaser.Scene {
+  constructor() { super({ key: 'GameOverScene' }); }
+
+  init(data) {
+    this._score = data.score || 0;
+    this._coins = data.coins || 0;
+    this._level = data.level || 1;
+    this._isNewRecord = data.isNewRecord || false;
+  }
+
+  create() {
+    const { width: W, height: H } = this.scale;
+
+    // 배경
+    const bg = this.add.graphics();
+    bg.fillGradientStyle(0x1a1a2e, 0x1a1a2e, 0x16213e, 0x0f3460, 1).fillRect(0, 0, W, H);
+
+    // 제목
+    this.add.text(W/2, H*0.12, '게임 오버', {
+      fontSize: `${W*0.1}px`, fill: '#e94560',
+      fontFamily: 'Arial Black', stroke: '#000', strokeThickness: 2
+    }).setOrigin(0.5);
+
+    // 점수
+    const scoreLabel = this._isNewRecord ? '🏆 신기록!' : '점수';
+    this.add.text(W/2, H*0.24, scoreLabel, {
+      fontSize: `${W*0.045}px`, fill: this._isNewRecord ? '#f5a623' : '#aaaaaa'
+    }).setOrigin(0.5);
+    this.add.text(W/2, H*0.33, `${this._score}`, {
+      fontSize: `${W*0.13}px`, fill: '#ffffff',
+      fontFamily: 'Arial Black'
+    }).setOrigin(0.5);
+    this.add.text(W/2, H*0.43, `🪙 획득 코인: ${this._coins}`, {
+      fontSize: `${W*0.04}px`, fill: '#f5a623'
+    }).setOrigin(0.5);
+
+    // 버튼들
+    this._makeButton(W/2, H*0.56, '▶  다시 시작', 0xe94560, () => {
+      this.scene.start('GameScene', { level: this._level });
+    });
+    this._makeButton(W/2, H*0.67, '💰  광고 보고 목숨 +1', 0xf5a623, async () => {
+      // 리워드 광고
+      const rewarded = await adManager.showRewarded('목숨 +1 + 부활');
+      if (rewarded) {
+        showRewardPopup('❤️ 목숨 +1 획득!');
+        this.scene.start('GameScene', { level: this._level, extraLife: true });
+      }
+    });
+    this._makeButton(W/2, H*0.78, '🏠  메뉴', 0x0f3460, () => {
+      this.scene.start('MainMenuScene');
+    });
+
+    // 공유 버튼 (바이럴 메커닉)
+    const shareBtn = this.add.text(W/2, H*0.88, '🔗 점수 공유하기', {
+      fontSize: `${W*0.035}px`, fill: '#4fc3f7'
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    shareBtn.on('pointerdown', () => this._shareScore());
+
+    // 점수 애니메이션
+    this.tweens.add({
+      targets: this.add.graphics().fillStyle(0xe94560, 0.05).fillCircle(W/2, H*0.33, 70),
+      scale: 1.3, alpha: 0, duration: 1000, repeat: -1
+    });
+  }
+
+  _makeButton(x, y, label, color, callback) {
+    const W = this.scale.width;
+    const bW = W * 0.75, bH = 50;
+    const g = this.add.graphics().fillStyle(color, 1).fillRoundedRect(x-bW/2, y-bH/2, bW, bH, 12);
+    const t = this.add.text(x, y, label, {
+      fontSize: `${W*0.042}px`, fill: '#fff', fontFamily: 'Arial'
+    }).setOrigin(0.5);
+    const z = this.add.zone(x, y, bW, bH).setInteractive({ useHandCursor: true });
+    z.on('pointerdown', () => { g.setAlpha(0.7); t.setAlpha(0.7); });
+    z.on('pointerup', () => { g.setAlpha(1); t.setAlpha(1); callback(); });
+    z.on('pointerout', () => { g.setAlpha(1); t.setAlpha(1); });
+  }
+
+  _shareScore() {
+    const url = `${location.origin}?score=${this._score}&level=${this._level}`;
+    if (navigator.share) {
+      navigator.share({ title: 'Color Rush', text: `나의 점수: ${this._score}! 도전해봐!`, url })
+        .catch(() => this._copyToClipboard(url));
+    } else {
+      this._copyToClipboard(url);
+    }
+  }
+
+  _copyToClipboard(text) {
+    navigator.clipboard?.writeText(text).then(() => {
+      showRewardPopup('📋 링크 복사됨!');
+    }).catch(() => showRewardPopup('URL: ' + text));
+  }
+}
+
+/* ============================================================
+   씬 5: 레벨 클리어 씬
+   ============================================================ */
+class LevelClearScene extends Phaser.Scene {
+  constructor() { super({ key: 'LevelClearScene' }); }
+
+  init(data) {
+    this._score = data.score || 0;
+    this._level = data.level || 1;
+    this._stars = data.stars || 1;
+  }
+
+  create() {
+    const { width: W, height: H } = this.scale;
+    const bg = this.add.graphics();
+    bg.fillGradientStyle(0x1a1a2e, 0x1a1a2e, 0x0f3460, 0x0f3460, 1).fillRect(0, 0, W, H);
+
+    this.add.text(W/2, H*0.12, '🎉 레벨 클리어!', {
+      fontSize: `${W*0.08}px`, fill: '#f5a623',
+      fontFamily: 'Arial Black'
+    }).setOrigin(0.5);
+
+    // 별 표시
+    const starStr = '⭐'.repeat(this._stars) + '☆'.repeat(3 - this._stars);
+    this.add.text(W/2, H*0.25, starStr, { fontSize: `${W*0.1}px` }).setOrigin(0.5);
+    this.add.text(W/2, H*0.36, `${this._score}점`, {
+      fontSize: `${W*0.1}px`, fill: '#fff', fontFamily: 'Arial Black'
+    }).setOrigin(0.5);
+
+    this._makeButton(W/2, H*0.52, '▶  다음 레벨', 0x50c878, async () => {
+      const levelCount = (saveManager.get('levelCount') || 0) + 1;
+      saveManager.set('levelCount', levelCount);
+
+      // 전면 광고 (A 변형: 레벨 완료 후)
+      if (AD_CONFIG.AB_TEST_VARIANT === 'A' &&
+          levelCount % AD_CONFIG.INTERSTITIAL_TRIGGER_EVERY_N_LEVELS === 0 &&
+          adManager.canShowInterstitial()) {
+        await adManager.showInterstitial();
+      }
+      saveManager.set('currentLevel', this._level + 1);
+      this.scene.start('GameScene', { level: this._level + 1 });
+    });
+
+    this._makeButton(W/2, H*0.63, '🎁  광고 보고 보너스 코인', 0xf5a623, async () => {
+      const rewarded = await adManager.showRewarded('보너스 코인 50개');
+      if (rewarded) {
+        saveManager.addCoins(50);
+        showRewardPopup('🪙 +50 코인!');
+      }
+    });
+
+    this._makeButton(W/2, H*0.74, '🏠  메뉴', 0x0f3460, () => {
+      this.scene.start('MainMenuScene');
+    });
+  }
+
+  _makeButton(x, y, label, color, callback) {
+    const W = this.scale.width;
+    const bW = W * 0.75, bH = 50;
+    const g = this.add.graphics().fillStyle(color, 1).fillRoundedRect(x-bW/2, y-bH/2, bW, bH, 12);
+    const t = this.add.text(x, y, label, {
+      fontSize: `${W*0.04}px`, fill: '#fff'
+    }).setOrigin(0.5);
+    const z = this.add.zone(x, y, bW, bH).setInteractive({ useHandCursor: true });
+    z.on('pointerdown', () => { g.setAlpha(0.7); t.setAlpha(0.7); });
+    z.on('pointerup', () => { g.setAlpha(1); t.setAlpha(1); callback(); });
+    z.on('pointerout', () => { g.setAlpha(1); t.setAlpha(1); });
+  }
+}
+
+/* ============================================================
+   씬 6: 상점 씬 (리워드 광고 허브)
+   ============================================================ */
+class ShopScene extends Phaser.Scene {
+  constructor() { super({ key: 'ShopScene' }); }
+
+  create() {
+    const { width: W, height: H } = this.scale;
+    const bg = this.add.graphics();
+    bg.fillGradientStyle(0x1a1a2e, 0x1a1a2e, 0x0f3460, 0x0f3460, 1).fillRect(0, 0, W, H);
+
+    this.add.text(W/2, H*0.07, '🛒 상점', {
+      fontSize: `${W*0.09}px`, fill: '#f5a623', fontFamily: 'Arial Black'
+    }).setOrigin(0.5);
+
+    this._coinDisplay = this.add.text(W/2, H*0.16, `🪙 ${saveManager.get('totalCoins')} 코인`, {
+      fontSize: `${W*0.05}px`, fill: '#f5a623'
+    }).setOrigin(0.5);
+
+    // 상점 아이템들
+    const items = [
+      { label: '❤️ 목숨 +1', reward: '목숨 1개', cost: 0, type: 'ad', value: 'life' },
+      { label: '⚡ 슬로우 10초', reward: '슬로우 파워업', cost: 0, type: 'ad', value: 'slow' },
+      { label: '🛡 실드 1회', reward: '실드', cost: 0, type: 'ad', value: 'shield' },
+      { label: '🪙 코인 +30', reward: '코인 30개', cost: 0, type: 'ad', value: 'coins' },
+    ];
+
+    items.forEach((item, i) => {
+      const y = H * (0.28 + i * 0.14);
+      this._createShopItem(W, y, item);
+    });
+
+    // 뒤로가기
+    this.add.text(W/2, H*0.9, '← 메뉴로', {
+      fontSize: `${W*0.045}px`, fill: '#aaaaaa'
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true })
+      .on('pointerdown', () => this.scene.start('MainMenuScene'));
+  }
+
+  _createShopItem(W, y, item) {
+    const bW = W * 0.85, bH = 52;
+    const x = W/2;
+    const g = this.add.graphics().fillStyle(0x16213e, 1).fillRoundedRect(x-bW/2, y-bH/2, bW, bH, 10);
+    g.lineStyle(1, 0x333366).strokeRoundedRect(x-bW/2, y-bH/2, bW, bH, 10);
+
+    this.add.text(x - bW/2 + 16, y, item.label, {
+      fontSize: `${W*0.042}px`, fill: '#fff'
+    }).setOrigin(0, 0.5);
+
+    const adBtn = this.add.text(x + bW/2 - 16, y, '광고 보기', {
+      fontSize: `${W*0.036}px`, fill: '#f5a623',
+      backgroundColor: '#1a1a2e', padding: { x: 8, y: 4 }
+    }).setOrigin(1, 0.5).setInteractive({ useHandCursor: true });
+
+    adBtn.on('pointerdown', async () => {
+      adBtn.setAlpha(0.5);
+      const rewarded = await adManager.showRewarded(item.reward);
+      adBtn.setAlpha(1);
+      if (rewarded) {
+        this._applyReward(item.value);
+        this._coinDisplay.setText(`🪙 ${saveManager.get('totalCoins')} 코인`);
+      }
+    });
+  }
+
+  _applyReward(type) {
+    switch (type) {
+      case 'life':    showRewardPopup('❤️ 목숨 +1 저장됨!'); saveManager.set('bonusLives', (saveManager.get('bonusLives')||0)+1); break;
+      case 'slow':    showRewardPopup('⚡ 슬로우 파워업 획득!'); saveManager.set('slowPowerup', (saveManager.get('slowPowerup')||0)+1); break;
+      case 'shield':  showRewardPopup('🛡 실드 획득!'); saveManager.set('shields', (saveManager.get('shields')||0)+1); break;
+      case 'coins':   saveManager.addCoins(30); showRewardPopup('🪙 +30 코인!'); break;
+    }
+  }
+}
+
+/* ============================================================
+   Phaser 3 게임 설정
+   ============================================================ */
+const GAME_CONFIG = {
+  type: Phaser.AUTO,
+  parent: 'game-container',
+  backgroundColor: '#1a1a2e',
+  width: Math.min(window.innerWidth, 420),
+  height: window.innerHeight,
+  scale: {
+    mode: Phaser.Scale.FIT,
+    autoCenter: Phaser.Scale.CENTER_BOTH,
+    width: Math.min(window.innerWidth, 420),
+    height: window.innerHeight,
+    parent: 'game-container',
+  },
+  render: {
+    antialias: true,
+    pixelArt: false,
+    roundPixels: false,
+  },
+  input: {
+    activePointers: 4,  // 멀티터치
+  },
+  fps: { target: 60, forceSetTimeOut: false },
+  scene: [BootScene, MainMenuScene, GameScene, GameOverScene, LevelClearScene, ShopScene],
+};
+
+/* ============================================================
+   게임 인스턴스 생성
+   ============================================================ */
+const game = new Phaser.Game(GAME_CONFIG);
+
+/* ============================================================
+   PWA Service Worker 등록
+   ============================================================ */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js')
+      .then(reg => console.log('[PWA] Service Worker 등록:', reg.scope))
+      .catch(err => console.warn('[PWA] Service Worker 등록 실패:', err));
+  });
+}
+
+/* ============================================================
+   반응형: 화면 크기 변경 시 게임 리사이즈
+   ============================================================ */
+window.addEventListener('resize', () => {
+  const newW = Math.min(window.innerWidth, 420);
+  const newH = window.innerHeight;
+  game.scale.resize(newW, newH);
+});
+
+/* ============================================================
+   앱 가시성 변경 시 광고 처리 (백그라운드 탭)
+   ============================================================ */
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    // 백그라운드 진입: 게임 일시정지 (광고 노출 차단)
+    if (game.scene.isActive('GameScene')) {
+      const gs = game.scene.getScene('GameScene');
+      if (gs && !gs._paused) gs._paused = true;
+    }
+  }
+});
+
+/* ============================================================
+   공유 URL 파라미터 처리 (바이럴 메커닉)
+   ============================================================ */
+(function handleShareParams() {
+  const params = new URLSearchParams(location.search);
+  const challengeScore = params.get('score');
+  if (challengeScore) {
+    console.log(`[챌린지] 목표 점수: ${challengeScore}`);
+    // GameScene에서 챌린지 목표로 사용 가능
+    sessionStorage.setItem('challengeScore', challengeScore);
+  }
+})();
+
+/* ============================================================
+   Core Web Vitals 모니터링 (개발/분석용)
+   ============================================================ */
+if ('PerformanceObserver' in window) {
+  try {
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        if (entry.entryType === 'largest-contentful-paint') {
+          console.log(`[성능] LCP: ${entry.startTime.toFixed(0)}ms`);
+        }
+      }
+    }).observe({ type: 'largest-contentful-paint', buffered: true });
+  } catch (e) { /* 일부 브라우저 미지원 */ }
+}
+</script>
+
+<!-- 개인정보처리방침 (앵커 타겟) -->
+<div id="privacy" style="display:none;">
+  <h2>개인정보처리방침</h2>
+  <p>본 게임은 Google AdSense/AdMob을 통해 광고를 제공하며, 이 과정에서 쿠키 및 익명 사용 데이터를 수집할 수 있습니다.</p>
+  <p>광고 관련 데이터 처리에 대한 자세한 내용은 Google의 개인정보처리방침을 참조하세요.</p>
+</div>
+
+</body>
+</html>
