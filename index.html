@@ -24,10 +24,16 @@
       -webkit-tap-highlight-color: transparent;
       user-select: none;
     }
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
     #game-container {
       width: 100%;
       max-width: 420px;
       height: 100%;
+      max-height: 900px;
       margin: 0 auto;
     }
     /* 광고 오버레이 */
@@ -1368,12 +1374,12 @@ const GAME_CONFIG = {
   parent: 'game-container',
   backgroundColor: '#1a1a2e',
   width: Math.min(window.innerWidth, 420),
-  height: window.innerHeight,
+  height: Math.min(window.innerHeight, 900),
   scale: {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.NO_CENTER,
     width: Math.min(window.innerWidth, 420),
-    height: window.innerHeight,
+    height: Math.min(window.innerHeight, 900),
     parent: 'game-container',
   },
   render: {
