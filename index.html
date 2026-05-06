@@ -646,8 +646,8 @@ class GameScene extends Phaser.Scene {
     // UI 레이어
     this._createUI(W, H);
 
-    // 첫 타겟 색상 설정
-    this._pickNewTarget();
+    // 첫 타겟 색상 설정 (초기화 - 알림 없음)
+    this._pickNewTarget(false);
 
     // 공 생성 타이머
     this._startSpawnTimer();
@@ -670,8 +670,8 @@ class GameScene extends Phaser.Scene {
     g.fillRect(0, 0, W, H);
 
     // 바닥 위험 구역
-    g.fillStyle(0xe94560, 0.1).fillRect(0, H - 80, W, 80);
-    g.lineStyle(2, 0xe94560, 0.5).lineBetween(0, H - 80, W, H - 80);
+    g.fillStyle(0xe94560, 0.1).fillRect(0, H - 90, W, 90);
+    g.lineStyle(2, 0xe94560, 0.5).lineBetween(0, H - 90, W, H - 90);
   }
 
   _createUI(W, H) {
@@ -695,20 +695,44 @@ class GameScene extends Phaser.Scene {
       this._heartsGroup.push(t);
     }
 
-    // 타겟 색상 표시 (하단)
-    const panelH = 76;
+    // 타겟 색상 패널 (하단) - 높이 90px
+    const panelH = 90;
     const panelY = H - panelH;
     const panelBg = this.add.graphics();
-    panelBg.fillStyle(0x000000, 0.6).fillRect(0, panelY, W, panelH);
+    panelBg.fillStyle(0x000000, 0.8).fillRect(0, panelY, W, panelH);
+    panelBg.lineStyle(2, 0xffffff, 0.1).lineBetween(0, panelY, W, panelY);
 
-    this.add.text(W/2, panelY + 8, '이 색깔을 탭하세요!', {
-      fontSize: `${W*0.032}px`, fill: '#aaaaaa'
+    this.add.text(W/2, panelY + 7, '맞춰야 할 색상', {
+      fontSize: `${W*0.028}px`, fill: '#666666'
     }).setOrigin(0.5, 0);
 
-    this._targetCircle = this.add.graphics();
-    this._targetLabel = this.add.text(W/2, panelY + 38, '', {
-      fontSize: `${W*0.046}px`, fill: '#ffffff', fontStyle: 'bold'
-    }).setOrigin(0.5, 0);
+    // 타겟 표시 (Shape 오브젝트 - 트윈 가능)
+    const circX = W/2 - W*0.14;
+    const circY = panelY + 57;
+    this._targetCircX = circX;
+    this._targetCircY = circY;
+
+    this._targetGlowShape = this.add.circle(circX, circY, 40, 0xffffff, 0.08);
+    this._targetCircleShape = this.add.circle(circX, circY, 26, 0xe94560);
+    this._targetCircleShape.setStrokeStyle(3, 0xffffff, 0.9);
+
+    this._targetLabel = this.add.text(circX + W*0.12, circY, '', {
+      fontSize: `${W*0.07}px`, fontFamily: 'Arial Black, sans-serif',
+      fill: '#ffffff', fontStyle: 'bold'
+    }).setOrigin(0, 0.5);
+
+    // 지속 펄스 (주의 유도)
+    this._pulseTween = this.tweens.add({
+      targets: [this._targetCircleShape, this._targetGlowShape],
+      scaleX: 1.14, scaleY: 1.14,
+      duration: 750,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut'
+    });
+
+    // 화면 테두리 (타겟 색상 힌트용)
+    this._screenBorder = this.add.graphics();
 
     // 콤보 텍스트
     this._comboTxt = this.add.text(W/2, H/2, '', {
@@ -722,21 +746,118 @@ class GameScene extends Phaser.Scene {
     }).setOrigin(1, 0);
   }
 
-  _pickNewTarget() {
+  _pickNewTarget(showAlert = true) {
     const count = this._activeColorCount;
     this._targetColorIndex = Phaser.Math.Between(0, count - 1);
-    this._updateTargetUI();
+    this._updateTargetUI(showAlert);
   }
 
-  _updateTargetUI() {
+  _updateTargetUI(isChange = false) {
     const { width: W, height: H } = this.scale;
     const color = this._colors[this._targetColorIndex];
-    const panelY = H - 76;
 
-    this._targetCircle.clear();
-    this._targetCircle.fillStyle(color.hex, 1).fillCircle(W/2 - 60, panelY + 38, 18);
-    this._targetCircle.lineStyle(3, 0xffffff, 0.8).strokeCircle(W/2 - 60, panelY + 38, 18);
-    this._targetLabel.setText(color.name).setX(W/2 - 30);
+    // 타겟 색상 업데이트
+    this._targetCircleShape.setFillStyle(color.hex);
+    this._targetGlowShape.setFillStyle(color.hex, 0.15);
+    this._targetLabel.setText(color.name).setStyle({ fill: color.css });
+
+    // 화면 테두리 색상 업데이트
+    this.tweens.killTweensOf(this._screenBorder);
+    this._screenBorder.clear();
+    this._screenBorder.lineStyle(7, color.hex, 1);
+    this._screenBorder.strokeRect(2, 2, W - 4, H - 4);
+
+    if (isChange) {
+      this._screenBorder.setAlpha(0.85);
+      this.tweens.add({
+        targets: this._screenBorder,
+        alpha: 0.22,
+        duration: 900,
+        delay: 250,
+        ease: 'Power2'
+      });
+      this._showColorChangeAlert(color);
+
+      // 타겟 강조 펄스
+      this._pulseTween.pause();
+      this._targetCircleShape.setScale(1);
+      this._targetGlowShape.setScale(1);
+      this.tweens.add({
+        targets: [this._targetCircleShape, this._targetGlowShape],
+        scaleX: 1.7, scaleY: 1.7,
+        duration: 140,
+        yoyo: true,
+        repeat: 1,
+        ease: 'Back.easeOut',
+        onComplete: () => {
+          this._targetCircleShape.setScale(1);
+          this._targetGlowShape.setScale(1);
+          this._pulseTween.resume();
+        }
+      });
+    } else {
+      this._screenBorder.setAlpha(0.22);
+    }
+  }
+
+  _showColorChangeAlert(color) {
+    const W = this._W, H = this._H;
+    const panelY = H - 90;
+
+    // 화면 컬러 플래시 (플레이 영역만)
+    const flash = this.add.graphics();
+    flash.fillStyle(color.hex, 0.3).fillRect(0, 0, W, panelY);
+    this.tweens.add({
+      targets: flash,
+      alpha: 0,
+      duration: 380,
+      ease: 'Power2',
+      onComplete: () => flash.destroy()
+    });
+
+    // 중앙 팝업 (배경 + 텍스트)
+    const pw = 220, ph = 100, px = W/2 - pw/2, py = H/2 - ph/2;
+    const popupBg = this.add.graphics();
+    popupBg.fillStyle(0x000000, 0.78).fillRoundedRect(px, py, pw, ph, 20);
+    popupBg.lineStyle(3, color.hex, 1).strokeRoundedRect(px, py, pw, ph, 20);
+
+    const changeLabel = this.add.text(W/2, py + 22, '색상 변경!', {
+      fontSize: `${W*0.032}px`, fill: '#999999'
+    }).setOrigin(0.5);
+
+    const colorName = this.add.text(W/2, py + 62, color.name, {
+      fontSize: `${W*0.085}px`, fontFamily: 'Arial Black, sans-serif',
+      fill: color.css, stroke: '#000000', strokeThickness: 4
+    }).setOrigin(0.5).setScale(0.5);
+
+    [popupBg, changeLabel, colorName].forEach(o => o.setAlpha(0));
+
+    // 등장
+    this.tweens.add({
+      targets: [popupBg, changeLabel],
+      alpha: 1,
+      duration: 130
+    });
+    this.tweens.add({
+      targets: colorName,
+      alpha: 1,
+      scaleX: 1, scaleY: 1,
+      duration: 220,
+      ease: 'Back.easeOut'
+    });
+
+    // 퇴장
+    this.tweens.add({
+      targets: [popupBg, changeLabel, colorName],
+      alpha: 0,
+      duration: 280,
+      delay: 600,
+      onComplete: () => {
+        popupBg.destroy();
+        changeLabel.destroy();
+        colorName.destroy();
+      }
+    });
   }
 
   /* 공 오브젝트 풀에서 가져오기 */
@@ -886,7 +1007,7 @@ class GameScene extends Phaser.Scene {
       if (ball.zone) ball.zone.setPosition(ball.x, ball.y);
 
       // 바닥 도달
-      if (ball.y > H - 80 + ball.radius) {
+      if (ball.y > H - 90 + ball.radius) {
         if (ball.colorIndex === this._targetColorIndex) {
           // 맞춰야 할 색이 통과 = 목숨 감소
           this._comboCount = 0;
